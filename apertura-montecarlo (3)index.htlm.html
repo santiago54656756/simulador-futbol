@@ -1,0 +1,1223 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Torneo Apertura — Simulador Monte Carlo</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  :root {
+    --bg: #080810;
+    --bg2: #0d0d16;
+    --bg3: #13131e;
+    --bg4: #1a1a28;
+    --bg5: #212133;
+    --border: rgba(255,255,255,0.06);
+    --border2: rgba(255,255,255,0.11);
+    --border3: rgba(255,255,255,0.18);
+    --text: #eeedf8;
+    --text2: #8e8caa;
+    --text3: #4e4c65;
+    --accent: #6c5ce7;
+    --accent2: #a29bfe;
+    --accent3: #c8c1ff;
+    --accent-dim: rgba(108,92,231,0.14);
+    --accent-glow: rgba(108,92,231,0.25);
+    --teal: #00cec9;
+    --teal2: #55efc4;
+    --teal-dim: rgba(0,206,201,0.12);
+    --amber: #fdcb6e;
+    --amber2: #e17055;
+    --amber-dim: rgba(253,203,110,0.12);
+    --red: #ff6b6b;
+    --red-dim: rgba(255,107,107,0.12);
+    --gold: #ffeaa7;
+    --r: 10px;
+    --r2: 14px;
+    --r3: 20px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 14px;
+    min-height: 100vh;
+    line-height: 1.6;
+  }
+
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image:
+      linear-gradient(rgba(108,92,231,0.025) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(108,92,231,0.025) 1px, transparent 1px);
+    background-size: 44px 44px;
+    pointer-events: none; z-index: 0;
+  }
+
+  .app { position: relative; z-index: 1; max-width: 980px; margin: 0 auto; padding: 2.5rem 1.5rem 5rem; }
+
+  /* ── HEADER ── */
+  .header { margin-bottom: 2.5rem; padding-bottom: 2rem; border-bottom: 1px solid var(--border); }
+  .header-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-bottom: 0.75rem; }
+  .logo-area { display: flex; flex-direction: column; gap: 8px; }
+
+  .pill-tag {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: var(--accent-dim); border: 1px solid rgba(108,92,231,0.3);
+    color: var(--accent2); font-family: 'DM Mono', monospace;
+    font-size: 10px; padding: 4px 11px; border-radius: 99px;
+    letter-spacing: 0.1em; text-transform: uppercase; width: fit-content;
+  }
+  .pill-dot {
+    width: 6px; height: 6px; border-radius: 50%; background: var(--accent2);
+    animation: pulse 2s ease infinite;
+  }
+  @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.4;transform:scale(.7)} }
+
+  h1 {
+    font-family: 'Syne', sans-serif;
+    font-size: clamp(28px, 4vw, 44px);
+    font-weight: 800; letter-spacing: -0.03em; line-height: 1.05;
+  }
+  h1 span { color: var(--accent2); }
+
+  .header-sub { font-size: 12px; color: var(--text3); font-family: 'DM Mono', monospace; letter-spacing: 0.04em; }
+
+  .header-badges { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; padding-top: 6px; }
+
+  /* ── CONTROLS ── */
+  .controls-row {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    background: var(--bg3); border: 1px solid var(--border2);
+    border-radius: var(--r3); padding: 12px 16px; margin-bottom: 1.5rem;
+  }
+
+  .btn-sim {
+    font-family: 'Syne', sans-serif; font-weight: 700; font-size: 12px;
+    background: var(--accent); color: #fff;
+    border: none; border-radius: var(--r); padding: 10px 22px;
+    cursor: pointer; letter-spacing: 0.05em; text-transform: uppercase;
+    transition: background 0.2s, transform 0.1s, box-shadow 0.2s;
+    white-space: nowrap;
+  }
+  .btn-sim:hover { background: var(--accent2); box-shadow: 0 0 20px var(--accent-glow); }
+  .btn-sim:active { transform: scale(0.97); }
+  .btn-sim:disabled { opacity: 0.35; cursor: not-allowed; box-shadow: none; }
+
+  .sim-select {
+    font-family: 'DM Mono', monospace; font-size: 12px;
+    background: var(--bg4); color: var(--text2);
+    border: 1px solid var(--border2); border-radius: var(--r);
+    padding: 9px 12px; cursor: pointer; outline: none;
+    transition: border-color 0.15s;
+  }
+  .sim-select:focus { border-color: var(--accent); color: var(--text); }
+
+  /* ── PROGRESS BAR (nueva estética) ── */
+  .progress-wrap { flex: 1; min-width: 100px; display: none; }
+  .progress-label {
+    display: flex; justify-content: space-between;
+    font-family: 'DM Mono', monospace; font-size: 10px;
+    color: var(--text3); margin-bottom: 5px; letter-spacing: 0.06em;
+  }
+  .progress-track {
+    height: 6px; background: var(--bg5);
+    border-radius: 99px; overflow: visible; position: relative;
+  }
+  .progress-fill {
+    height: 100%; width: 0; border-radius: 99px;
+    background: var(--accent);
+    transition: width 0.1s linear;
+    position: relative;
+  }
+  .progress-fill::after {
+    content: ''; position: absolute; right: -1px; top: 50%;
+    transform: translateY(-50%);
+    width: 10px; height: 10px; border-radius: 50%;
+    background: var(--accent3);
+    box-shadow: 0 0 8px var(--accent);
+  }
+  .status-txt { font-family: 'DM Mono', monospace; font-size: 11px; color: var(--text3); white-space: nowrap; }
+
+  /* ── METRICS ── */
+  .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(148px, 1fr)); gap: 10px; margin-bottom: 1.75rem; }
+  .metric {
+    background: var(--bg3); border: 1px solid var(--border);
+    border-radius: var(--r2); padding: 14px 16px;
+    transition: border-color 0.2s, background 0.2s;
+  }
+  .metric:hover { border-color: var(--border2); background: var(--bg4); }
+  .metric-label { font-size: 10px; color: var(--text3); text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 5px; font-family: 'DM Mono', monospace; }
+  .metric-value { font-family: 'Syne', sans-serif; font-size: 20px; font-weight: 700; color: var(--text); }
+  .metric-value.accent { color: var(--accent2); }
+  .metric-value.teal { color: var(--teal2); }
+  .metric-value.amber { color: var(--amber); }
+  .metric-sub { font-size: 10px; color: var(--text3); font-family: 'DM Mono', monospace; margin-top: 2px; }
+
+  /* ── TABS ── */
+  .tabs-wrap {
+    display: flex; gap: 2px; margin-bottom: 1.5rem;
+    background: var(--bg3); border: 1px solid var(--border);
+    border-radius: var(--r); padding: 4px; width: fit-content;
+    flex-wrap: wrap;
+  }
+  .tab-btn {
+    font-family: 'DM Mono', monospace; font-size: 10px; text-transform: uppercase;
+    letter-spacing: 0.08em; color: var(--text3);
+    background: none; border: none; border-radius: 7px;
+    padding: 7px 14px; cursor: pointer; transition: all 0.15s; white-space: nowrap;
+  }
+  .tab-btn:hover { color: var(--text2); background: rgba(255,255,255,0.03); }
+  .tab-btn.active { background: var(--bg5); color: var(--text); }
+
+  .panel { display: none; }
+  .panel.active { display: block; }
+
+  /* ── RESULTS TABLE ── */
+  .table-wrap { border: 1px solid var(--border); border-radius: var(--r2); overflow: hidden; }
+  table { width: 100%; border-collapse: collapse; }
+  thead { background: var(--bg4); }
+  th {
+    font-family: 'DM Mono', monospace; font-size: 10px; text-transform: uppercase;
+    letter-spacing: 0.1em; color: var(--text3);
+    padding: 11px 14px; text-align: left; white-space: nowrap;
+  }
+  td { padding: 10px 14px; border-top: 1px solid var(--border); vertical-align: middle; transition: background 0.12s; }
+  tbody tr { transition: background 0.12s; }
+  tbody tr:hover td { background: rgba(108,92,231,0.06); }
+  tbody tr:hover .team-name-text { color: var(--accent3); }
+
+  .rank-num {
+    font-family: 'DM Mono', monospace; font-size: 12px; color: var(--text3);
+    width: 28px; display: inline-block; text-align: right; font-weight: 500;
+  }
+  .rank-1 { color: var(--amber); }
+  .rank-2 { color: var(--text2); }
+  .rank-3 { color: #a07a5a; }
+  .crown { font-size: 14px; }
+
+  .team-name-text { font-weight: 500; font-size: 13px; transition: color 0.12s; }
+
+  .zona-badge {
+    display: inline-flex; align-items: center; gap: 4px;
+    font-family: 'DM Mono', monospace; font-size: 10px; letter-spacing: 0.05em;
+    padding: 2px 8px; border-radius: 99px;
+  }
+  .za { background: rgba(108,92,231,0.15); color: #a29bfe; border: 1px solid rgba(108,92,231,0.3); }
+  .zb { background: rgba(0,206,201,0.1); color: #00cec9; border: 1px solid rgba(0,206,201,0.25); }
+
+  .bar-col { width: 120px; }
+  .bar-track { background: var(--bg5); border-radius: 99px; height: 5px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 99px; transition: width 0.6s cubic-bezier(0.34,1.56,0.64,1); }
+
+  .prob-pct { font-family: 'DM Mono', monospace; font-size: 12px; font-weight: 500; text-align: right; white-space: nowrap; }
+  .pts-cell { font-family: 'DM Mono', monospace; font-size: 12px; color: var(--text3); }
+
+  /* ── CHART ── */
+  .chart-outer { background: var(--bg3); border: 1px solid var(--border); border-radius: var(--r2); padding: 20px; }
+  .chart-legend { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; }
+  .legend-item { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text3); }
+  .legend-dot { width: 8px; height: 8px; border-radius: 2px; }
+
+  /* ── ZONES ── */
+  .zones-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 580px) { .zones-grid { grid-template-columns: 1fr; } }
+  .zone-card { background: var(--bg3); border: 1px solid var(--border); border-radius: var(--r2); overflow: hidden; }
+  .zone-header { padding: 12px 14px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+  .zone-title { font-family: 'Syne', sans-serif; font-weight: 700; font-size: 14px; }
+  .zone-sub { font-family: 'DM Mono', monospace; font-size: 10px; color: var(--text3); text-transform: uppercase; letter-spacing: 0.08em; }
+  .zone-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .zone-table th { font-family: 'DM Mono', monospace; font-size: 10px; color: var(--text3); text-transform: uppercase; letter-spacing: 0.08em; padding: 8px 12px; text-align: left; }
+  .zone-table td { padding: 7px 12px; border-top: 1px solid var(--border); }
+  .zone-row-classified { background: rgba(255,255,255,0.02); }
+  .zone-row-classified .z-pos { color: var(--accent2); }
+  .zone-pos { font-family: 'DM Mono', monospace; color: var(--text3); width: 24px; }
+  .zone-pts { font-family: 'DM Mono', monospace; color: var(--text2); font-weight: 500; }
+  .zone-dg { font-family: 'DM Mono', monospace; color: var(--text3); }
+  .check-mark { font-size: 10px; color: var(--teal); margin-left: 4px; }
+
+  /* ── EMPTY ── */
+  .empty { text-align: center; padding: 4rem 1rem; color: var(--text3); }
+  .empty-icon { font-size: 28px; margin-bottom: 10px; opacity: 0.35; }
+  .empty p { font-size: 13px; }
+
+  /* ── MODEL INFO ── */
+  .model-info { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+  .info-card { background: var(--bg3); border: 1px solid var(--border); border-radius: var(--r2); padding: 16px 18px; }
+  .info-card-title { font-family: 'DM Mono', monospace; font-size: 10px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--text3); margin-bottom: 10px; }
+  .info-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+  .info-row:last-child { margin-bottom: 0; }
+  .info-key { font-size: 12px; color: var(--text2); }
+  .info-val { font-family: 'DM Mono', monospace; font-size: 12px; color: var(--accent2); }
+  .info-bar-row { margin-top: 8px; }
+  .info-bar-label { display: flex; justify-content: space-between; font-size: 11px; color: var(--text3); margin-bottom: 3px; }
+  .info-mini-bar { background: var(--bg5); border-radius: 99px; height: 4px; margin-bottom: 6px; overflow: hidden; }
+  .info-mini-fill { height: 100%; border-radius: 99px; }
+
+  /* ── DUELO 1v1 ── */
+  .duelo-section {
+    margin-top: 2.5rem; padding-top: 2rem;
+    border-top: 1px solid var(--border);
+  }
+  .duelo-title {
+    font-family: 'Syne', sans-serif; font-weight: 700; font-size: 16px;
+    margin-bottom: 4px;
+  }
+  .duelo-sub { font-size: 12px; color: var(--text3); font-family: 'DM Mono', monospace; margin-bottom: 1.25rem; }
+
+  .duelo-controls {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 1.25rem;
+  }
+  .duelo-select {
+    font-family: 'DM Sans', sans-serif; font-size: 13px; font-weight: 500;
+    background: var(--bg3); color: var(--text);
+    border: 1px solid var(--border2); border-radius: var(--r);
+    padding: 9px 14px; cursor: pointer; outline: none;
+    transition: border-color 0.15s; flex: 1; min-width: 140px;
+  }
+  .duelo-select:focus { border-color: var(--accent); }
+
+  .vs-sep {
+    font-family: 'Syne', sans-serif; font-weight: 800; font-size: 13px;
+    color: var(--text3); letter-spacing: 0.1em; white-space: nowrap;
+  }
+
+  .local-toggle {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 12px; color: var(--text2); white-space: nowrap;
+    font-family: 'DM Mono', monospace;
+  }
+  .local-toggle select {
+    font-family: 'DM Mono', monospace; font-size: 11px;
+    background: var(--bg4); color: var(--text2);
+    border: 1px solid var(--border2); border-radius: var(--r);
+    padding: 7px 10px; cursor: pointer; outline: none;
+  }
+
+  .btn-duelo {
+    font-family: 'Syne', sans-serif; font-weight: 700; font-size: 12px;
+    background: var(--bg4); color: var(--accent2);
+    border: 1px solid rgba(108,92,231,0.35); border-radius: var(--r);
+    padding: 10px 20px; cursor: pointer; letter-spacing: 0.05em; text-transform: uppercase;
+    transition: background 0.15s, border-color 0.15s, box-shadow 0.2s; white-space: nowrap;
+  }
+  .btn-duelo:hover { background: var(--accent-dim); border-color: var(--accent); box-shadow: 0 0 16px var(--accent-glow); }
+  .btn-duelo:active { transform: scale(0.97); }
+
+  .duelo-result {
+    background: var(--bg3); border: 1px solid var(--border);
+    border-radius: var(--r2); padding: 20px 22px;
+    display: none;
+    animation: fadeSlideUp 0.3s ease both;
+  }
+  .duelo-scoreboard {
+    display: flex; align-items: center; justify-content: center;
+    gap: 16px; margin-bottom: 18px; flex-wrap: wrap;
+  }
+  .duelo-team {
+    display: flex; flex-direction: column; align-items: center; gap: 4px; flex: 1; min-width: 100px;
+  }
+  .duelo-team-name {
+    font-family: 'Syne', sans-serif; font-weight: 700; font-size: 14px;
+    text-align: center; color: var(--text);
+  }
+  .duelo-team-name.winner { color: var(--accent2); }
+  .duelo-team-badge { font-size: 10px; }
+  .duelo-score-box {
+    display: flex; align-items: center; gap: 8px;
+  }
+  .duelo-goal {
+    font-family: 'Syne', sans-serif; font-weight: 800;
+    font-size: clamp(36px, 6vw, 52px); line-height: 1;
+    color: var(--text); min-width: 40px; text-align: center;
+  }
+  .duelo-goal.winner { color: var(--accent2); }
+  .duelo-hyphen { font-family: 'Syne', sans-serif; font-weight: 400; font-size: 32px; color: var(--text3); }
+  .duelo-pen-tag {
+    font-family: 'DM Mono', monospace; font-size: 10px; color: var(--amber);
+    background: var(--amber-dim); border: 1px solid rgba(253,203,110,0.25);
+    padding: 2px 8px; border-radius: 99px; text-align: center;
+    margin-top: 4px;
+  }
+
+  .duelo-probs {
+    display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px;
+  }
+  .duelo-prob-card {
+    background: var(--bg4); border-radius: var(--r); padding: 12px 14px; text-align: center;
+  }
+  .duelo-prob-label { font-family: 'DM Mono', monospace; font-size: 10px; color: var(--text3); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 6px; }
+  .duelo-prob-val { font-family: 'Syne', sans-serif; font-weight: 700; font-size: 20px; }
+  .duelo-prob-bar { height: 3px; border-radius: 99px; background: var(--bg5); margin-top: 8px; overflow: hidden; }
+  .duelo-prob-bar-fill { height: 100%; border-radius: 99px; transition: width 0.5s ease; }
+
+  .duelo-lambdas {
+    display: flex; justify-content: center; gap: 20px; margin-top: 14px; flex-wrap: wrap;
+  }
+  .duelo-lambda-item {
+    font-family: 'DM Mono', monospace; font-size: 11px; color: var(--text3);
+    display: flex; align-items: center; gap: 6px;
+  }
+  .duelo-lambda-item span { color: var(--text2); }
+
+  /* ── EXTRA METRICS (finalistas, goles prom) ── */
+  .extra-metrics { margin-top: 1.25rem; }
+  .extra-metrics-title {
+    font-family: 'DM Mono', monospace; font-size: 10px; text-transform: uppercase;
+    letter-spacing: 0.1em; color: var(--text3); margin-bottom: 10px;
+  }
+  .finalist-grid { display: flex; flex-direction: column; gap: 6px; }
+  .finalist-row {
+    display: flex; align-items: center; gap: 10px;
+    padding: 8px 12px; background: var(--bg4); border-radius: var(--r);
+    transition: background 0.12s;
+  }
+  .finalist-row:hover { background: var(--bg5); }
+  .finalist-rank { font-family: 'DM Mono', monospace; font-size: 11px; color: var(--text3); width: 20px; }
+  .finalist-name { font-size: 13px; font-weight: 500; flex: 1; }
+  .finalist-bar-wrap { width: 80px; }
+  .finalist-bar { height: 4px; background: var(--bg5); border-radius: 99px; overflow: hidden; }
+  .finalist-bar-fill { height: 100%; border-radius: 99px; transition: width 0.5s ease; }
+  .finalist-pct { font-family: 'DM Mono', monospace; font-size: 11px; color: var(--text2); text-align: right; min-width: 44px; }
+
+  .avg-goals-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin-top: 10px; }
+  .avg-goal-card {
+    background: var(--bg4); border-radius: var(--r); padding: 10px 14px;
+    display: flex; flex-direction: column; gap: 2px;
+  }
+  .avg-goal-name { font-size: 12px; font-weight: 500; color: var(--text2); }
+  .avg-goal-val { font-family: 'DM Mono', monospace; font-size: 15px; font-weight: 500; color: var(--teal2); }
+  .avg-goal-sub { font-family: 'DM Mono', monospace; font-size: 10px; color: var(--text3); }
+
+  /* ── FOOTER ── */
+  .footer {
+    margin-top: 3rem; padding-top: 1.5rem;
+    border-top: 1px solid var(--border);
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
+  }
+  .footer-txt { font-family: 'DM Mono', monospace; font-size: 11px; color: var(--text3); }
+
+  /* ── ANIMATIONS ── */
+  @keyframes fadeSlideUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+  @keyframes countUp { from { opacity: 0; transform: scale(0.8); } to { opacity: 1; transform: scale(1); } }
+  .anim-in { animation: fadeSlideUp 0.4s cubic-bezier(0.16,1,0.3,1) both; }
+  .anim-count { animation: countUp 0.35s cubic-bezier(0.34,1.56,0.64,1) both; }
+
+  @media (max-width: 600px) {
+    .duelo-probs { grid-template-columns: 1fr; }
+    .duelo-scoreboard { gap: 10px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- HEADER -->
+  <header class="header">
+    <div class="header-top">
+      <div class="logo-area">
+        <div class="pill-tag"><span class="pill-dot"></span>Monte Carlo · Liga Profesional</div>
+        <h1>Apertura <span>2025</span></h1>
+      </div>
+      <div class="header-badges">
+        <div class="zona-badge za">Zona A · 15 equipos</div>
+        <div class="zona-badge zb">Zona B · 15 equipos</div>
+      </div>
+    </div>
+    <div class="header-sub">Simulador de probabilidades de campeón · Eliminación directa con empates y penales</div>
+  </header>
+
+  <!-- CONTROLS -->
+  <div class="controls-row">
+    <button class="btn-sim" id="btnSim" onclick="startSimulation()">▶ Simular</button>
+    <select class="sim-select" id="simCount">
+      <option value="10000">10 000 simulaciones</option>
+      <option value="20000" selected>20 000 simulaciones</option>
+      <option value="50000">50 000 simulaciones</option>
+      <option value="100000">100 000 simulaciones</option>
+    </select>
+    <div class="progress-wrap" id="pbWrap">
+      <div class="progress-label">
+        <span>Simulando torneo</span>
+        <span id="pbPct">0%</span>
+      </div>
+      <div class="progress-track"><div class="progress-fill" id="pb"></div></div>
+    </div>
+    <span class="status-txt" id="statusTxt">Listo</span>
+  </div>
+
+  <!-- METRICS -->
+  <div class="metrics" id="metricsRow">
+    <div class="metric"><div class="metric-label">Favorito</div><div class="metric-value accent" id="mFav">—</div></div>
+    <div class="metric"><div class="metric-label">Prob. máxima</div><div class="metric-value" id="mProb">—</div></div>
+    <div class="metric"><div class="metric-label">Simulaciones</div><div class="metric-value" id="mSims">—</div></div>
+    <div class="metric"><div class="metric-label">Clasificados</div><div class="metric-value">16</div></div>
+    <div class="metric"><div class="metric-label">Goles prom./partido</div><div class="metric-value teal" id="mAvgGoals">—</div><div class="metric-sub" id="mAvgGoalsSub"></div></div>
+  </div>
+
+  <!-- TABS -->
+  <div class="tabs-wrap">
+    <button class="tab-btn active" onclick="switchTab('results',this)">Probabilidades</button>
+    <button class="tab-btn" onclick="switchTab('chart',this)">Gráfico</button>
+    <button class="tab-btn" onclick="switchTab('finalistas',this)">Finalistas</button>
+    <button class="tab-btn" onclick="switchTab('zones',this)">Zonas</button>
+    <button class="tab-btn" onclick="switchTab('model',this)">Modelo</button>
+  </div>
+
+  <!-- PANEL: RESULTS -->
+  <div class="panel active" id="panel-results">
+    <div class="empty" id="emptyResults">
+      <div class="empty-icon">◎</div>
+      <p>Presioná <strong>Simular</strong> para calcular las probabilidades</p>
+    </div>
+    <div class="table-wrap" id="tableWrap" style="display:none;">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Equipo</th>
+            <th>Zona</th>
+            <th>Pts</th>
+            <th>DG</th>
+            <th class="bar-col">Probabilidad</th>
+            <th style="text-align:right">%</th>
+          </tr>
+        </thead>
+        <tbody id="resultsTbody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- PANEL: CHART -->
+  <div class="panel" id="panel-chart">
+    <div class="empty" id="emptyChart">
+      <div class="empty-icon">◎</div>
+      <p>Simulá primero para ver el gráfico</p>
+    </div>
+    <div id="chartWrap" style="display:none;">
+      <div class="chart-outer">
+        <div class="chart-legend" id="chartLegend"></div>
+        <div id="chartContainer" style="position:relative;width:100%;"><canvas id="myChart"></canvas></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PANEL: FINALISTAS -->
+  <div class="panel" id="panel-finalistas">
+    <div class="empty" id="emptyFinalistas">
+      <div class="empty-icon">◎</div>
+      <p>Simulá primero para ver las probabilidades de finalista</p>
+    </div>
+    <div id="finalistasContent" style="display:none;">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;" id="finalistasGrid">
+        <div>
+          <div class="extra-metrics-title" style="margin-bottom:10px;">Prob. de llegar a la final</div>
+          <div class="finalist-grid" id="finalistList"></div>
+        </div>
+        <div>
+          <div class="extra-metrics-title" style="margin-bottom:10px;">Goles esperados por partido</div>
+          <div class="avg-goals-grid" id="avgGoalsList"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PANEL: ZONES -->
+  <div class="panel" id="panel-zones">
+    <div class="zones-grid">
+      <div class="zone-card">
+        <div class="zone-header">
+          <div>
+            <div class="zone-title" style="color:var(--accent2)">Zona A</div>
+            <div class="zone-sub">Clasifican posiciones 1–8</div>
+          </div>
+        </div>
+        <table class="zone-table">
+          <thead><tr><th>#</th><th>Equipo</th><th>Pts</th><th>DG</th></tr></thead>
+          <tbody id="zoneATbody"></tbody>
+        </table>
+      </div>
+      <div class="zone-card">
+        <div class="zone-header">
+          <div>
+            <div class="zone-title" style="color:var(--teal)">Zona B</div>
+            <div class="zone-sub">Clasifican posiciones 1–8</div>
+          </div>
+        </div>
+        <table class="zone-table">
+          <thead><tr><th>#</th><th>Equipo</th><th>Pts</th><th>DG</th></tr></thead>
+          <tbody id="zoneBTbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- PANEL: MODEL -->
+  <div class="panel" id="panel-model">
+    <div class="model-info">
+      <div class="info-card">
+        <div class="info-card-title">Composición del rating</div>
+        <div class="info-bar-row">
+          <div class="info-bar-label"><span>Puntos</span><span style="color:var(--accent2)">50%</span></div>
+          <div class="info-mini-bar"><div class="info-mini-fill" style="width:50%;background:var(--accent)"></div></div>
+          <div class="info-bar-label"><span>Diferencia de gol</span><span style="color:var(--teal2)">30%</span></div>
+          <div class="info-mini-bar"><div class="info-mini-fill" style="width:30%;background:var(--teal)"></div></div>
+          <div class="info-bar-label"><span>Goles a favor</span><span style="color:var(--amber)">20%</span></div>
+          <div class="info-mini-bar"><div class="info-mini-fill" style="width:20%;background:var(--amber)"></div></div>
+        </div>
+        <div style="margin-top:10px;font-size:11px;color:var(--text3);font-family:'DM Mono',monospace">Normalizado 0–1 globalmente</div>
+      </div>
+      <div class="info-card">
+        <div class="info-card-title">Probabilidad de partido</div>
+        <div class="info-row"><span class="info-key">Base</span><span class="info-val">rating1 / (r1+r2)</span></div>
+        <div class="info-row"><span class="info-key">Ventaja local</span><span class="info-val">+0.10</span></div>
+        <div class="info-row"><span class="info-key">Límite máximo</span><span class="info-val">0.85</span></div>
+        <div class="info-row"><span class="info-key">Límite mínimo</span><span class="info-val">0.15</span></div>
+      </div>
+      <div class="info-card">
+        <div class="info-card-title">Simulación de goles (Poisson)</div>
+        <div class="info-row"><span class="info-key">Distribución</span><span class="info-val">Poisson(λ)</span></div>
+        <div class="info-row"><span class="info-key">λ = atk × def × avg</span><span class="info-val">Dixon-Coles</span></div>
+        <div class="info-row"><span class="info-key">λ mínimo</span><span class="info-val">0.5 goles</span></div>
+        <div class="info-row"><span class="info-key">λ máximo</span><span class="info-val">3.0 goles</span></div>
+        <div class="info-row"><span class="info-key">Bonus local</span><span class="info-val">λ × 1.10</span></div>
+        <div class="info-row"><span class="info-key">Empate → penales</span><span class="info-val">50 / 50</span></div>
+      </div>
+      <div class="info-card">
+        <div class="info-card-title">Formato playoffs</div>
+        <div class="info-row"><span class="info-key">Octavos</span><span class="info-val">1A-8B … 4B-5A</span></div>
+        <div class="info-row"><span class="info-key">Local en oct/ctos/semi</span><span class="info-val">top 4 cada zona</span></div>
+        <div class="info-row"><span class="info-key">Final</span><span class="info-val">cancha neutral</span></div>
+        <div class="info-row"><span class="info-key">Todos los partidos</span><span class="info-val">ida única</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- DUELO 1v1 -->
+  <div class="duelo-section">
+    <div class="duelo-title">Duelo 1 vs 1</div>
+    <div class="duelo-sub">Simulá un partido entre dos equipos cualquiera usando el modelo Poisson</div>
+    <div class="duelo-controls">
+      <select class="duelo-select" id="dueloTeam1"></select>
+      <div class="vs-sep">VS</div>
+      <select class="duelo-select" id="dueloTeam2"></select>
+      <div class="local-toggle">
+        <span>Local:</span>
+        <select id="dueloLocal">
+          <option value="1">Equipo 1</option>
+          <option value="2">Equipo 2</option>
+          <option value="0">Neutral</option>
+        </select>
+      </div>
+      <button class="btn-duelo" onclick="simDuelo()">Simular partido</button>
+    </div>
+    <div class="duelo-result" id="dueloResult">
+      <div class="duelo-scoreboard">
+        <div class="duelo-team">
+          <div class="duelo-team-name" id="dTeam1Name">—</div>
+          <div class="duelo-team-badge" id="dTeam1Badge"></div>
+        </div>
+        <div style="display:flex;flex-direction:column;align-items:center;gap:6px;">
+          <div class="duelo-score-box">
+            <div class="duelo-goal" id="dGoal1">0</div>
+            <div class="duelo-hyphen">–</div>
+            <div class="duelo-goal" id="dGoal2">0</div>
+          </div>
+          <div class="duelo-pen-tag" id="dPenTag" style="display:none;">definido por penales</div>
+        </div>
+        <div class="duelo-team">
+          <div class="duelo-team-name" id="dTeam2Name">—</div>
+          <div class="duelo-team-badge" id="dTeam2Badge"></div>
+        </div>
+      </div>
+      <div class="duelo-probs">
+        <div class="duelo-prob-card">
+          <div class="duelo-prob-label" id="dLabel1">Equipo 1</div>
+          <div class="duelo-prob-val" id="dProb1" style="color:var(--accent2)">—</div>
+          <div class="duelo-prob-bar"><div class="duelo-prob-bar-fill" id="dBar1" style="background:var(--accent2)"></div></div>
+        </div>
+        <div class="duelo-prob-card">
+          <div class="duelo-prob-label">Empate</div>
+          <div class="duelo-prob-val" id="dProbDraw" style="color:var(--text2)">—</div>
+          <div class="duelo-prob-bar"><div class="duelo-prob-bar-fill" id="dBarDraw" style="background:var(--text3)"></div></div>
+        </div>
+        <div class="duelo-prob-card">
+          <div class="duelo-prob-label" id="dLabel2">Equipo 2</div>
+          <div class="duelo-prob-val" id="dProb2" style="color:var(--teal)">—</div>
+          <div class="duelo-prob-bar"><div class="duelo-prob-bar-fill" id="dBar2" style="background:var(--teal)"></div></div>
+        </div>
+      </div>
+      <div class="duelo-lambdas">
+        <div class="duelo-lambda-item">λ1: <span id="dLambda1">—</span> goles esp.</div>
+        <div class="duelo-lambda-item">λ2: <span id="dLambda2">—</span> goles esp.</div>
+        <div class="duelo-lambda-item">basado en <span id="dSimCount">5000</span> simulaciones</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <span class="footer-txt">Torneo Apertura · Liga Profesional Argentina</span>
+    <span class="footer-txt">Simulación estocástica Monte Carlo</span>
+  </div>
+</div>
+
+<script>
+// ── DATOS ────────────────────────────────────────────────────────────────────
+const zonaA = [
+  { name:'Vélez',           pts:22, dg:5,   gf:14, gc:9  },
+  { name:'Estudiantes LP',  pts:21, dg:8,   gf:14, gc:6  },
+  { name:'Boca',            pts:20, dg:7,   gf:14, gc:7  },
+  { name:'Defensa y J.',    pts:19, dg:7,   gf:15, gc:8  },
+  { name:'Unión',           pts:19, dg:6,   gf:18, gc:12 },
+  { name:'Lanús',           pts:19, dg:3,   gf:17, gc:14 },
+  { name:'Talleres',        pts:18, dg:1,   gf:12, gc:11 },
+  { name:'Independiente',   pts:17, dg:3,   gf:18, gc:15 },
+  { name:'San Lorenzo',     pts:17, dg:0,   gf:12, gc:12 },
+  { name:'Platense',        pts:15, dg:-1,  gf:11, gc:12 },
+  { name:'Gimnasia M',      pts:12, dg:-6,  gf:9,  gc:15 },
+  { name:'Central Córdoba', pts:12, dg:-7,  gf:8,  gc:15 },
+  { name:'Instituto',       pts:11, dg:-4,  gf:9,  gc:13 },
+  { name:'Riestra',         pts:7,  dg:-6,  gf:7,  gc:13 },
+  { name:"Newell's",        pts:6,  dg:-15, gf:5,  gc:20 },
+];
+
+const zonaB = [
+  { name:'Ind. Rivadavia',  pts:26, dg:8,   gf:18, gc:10 },
+  { name:'Rosario Central', pts:21, dg:4,   gf:14, gc:10 },
+  { name:'River',           pts:20, dg:5,   gf:15, gc:10 },
+  { name:'Argentinos Jrs',  pts:20, dg:5,   gf:14, gc:9  },
+  { name:'Belgrano',        pts:19, dg:3,   gf:13, gc:10 },
+  { name:'Racing',          pts:18, dg:4,   gf:14, gc:10 },
+  { name:'Tigre',           pts:17, dg:4,   gf:14, gc:10 },
+  { name:'Huracán',         pts:17, dg:3,   gf:13, gc:10 },
+  { name:'Barracas',        pts:16, dg:0,   gf:11, gc:11 },
+  { name:'Sarmiento',       pts:16, dg:-2,  gf:10, gc:12 },
+  { name:'Gimnasia LP',     pts:14, dg:-5,  gf:9,  gc:14 },
+  { name:'Banfield',        pts:13, dg:-1,  gf:10, gc:11 },
+  { name:'Atl. Tucumán',    pts:9,  dg:-5,  gf:8,  gc:13 },
+  { name:'Aldosivi',        pts:6,  dg:-10, gf:6,  gc:16 },
+  { name:'Estudiantes RC',  pts:5,  dg:-14, gf:4,  gc:18 },
+];
+
+// ── NORMALIZACIÓN Y RATING (se mantiene para la pestaña Modelo) ──────────────
+// Normaliza un array de valores a escala [0, 1]
+function normalize(arr) {
+  const mn = Math.min(...arr), mx = Math.max(...arr);
+  if (mx === mn) return arr.map(() => 0.5);
+  return arr.map(v => (v - mn) / (mx - mn));
+}
+
+// El ratingMap sigue existiendo (lo usa la pestaña Modelo para mostrar el score).
+function buildRatingMap() {
+  const all = [
+    ...zonaA.map(t => ({ ...t, zona:'A' })),
+    ...zonaB.map(t => ({ ...t, zona:'B' })),
+  ];
+  const normPts = normalize(all.map(t => t.pts));
+  const normDg  = normalize(all.map(t => t.dg));
+  const normGf  = normalize(all.map(t => t.gf));
+  const map = {};
+  all.forEach((t, i) => {
+    map[t.name] = Math.max(0.01,
+      0.50 * normPts[i] +
+      0.30 * normDg[i]  +
+      0.20 * normGf[i]
+    );
+  });
+  return map;
+}
+const ratingMap = buildRatingMap();
+
+// ── MODELO ATAQUE / DEFENSA ───────────────────────────────────────────────────
+// CAMBIO PRINCIPAL: el lambda de cada partido ya no sale del rating sino de
+// los índices de ataque y defensa de cada equipo, siguiendo la metodología
+// Dixon-Coles simplificada usada en análisis real de fútbol.
+//
+// Pasos:
+//   1. ataque  = GF / partidos_jugados   (goles por partido anotados)
+//   2. defensa = GC / partidos_jugados   (goles por partido recibidos)
+//   3. promedio_goles = media de todos los GF/PJ del torneo
+//   4. ataque_norm  = ataque  / promedio_goles  → >1 ataca mejor que la media
+//      defensa_norm = defensa / promedio_goles  → <1 defiende mejor que la media
+//   5. lambda_A = ataqueA_norm * defensaB_norm * promedio_goles
+//      (cuánto espero que anote A contra la defensa de B)
+//
+// Los partidos jugados se estiman a partir de los puntos disponibles en el
+// torneo (cada equipo lleva entre 14 y 15 fechas aprox.). Usamos GF y GC
+// directamente como totales y calculamos PJ = pts / promedio_pts_por_fecha,
+// pero la forma más robusta es asumir un número fijo de fechas jugadas.
+// Con los datos disponibles, estimamos PJ para cada equipo como:
+//   PJ ≈ pts / 1.55   (valor empírico: ~1.55 puntos por partido en la LPF)
+// Alternativamente, podríamos hardcodear 14 si todos jugaron lo mismo.
+// Optamos por derivarlo de los puntos para reflejar diferencias reales.
+
+const PARTIDOS_BASE = 14;   // fechas disputadas (aproximado, igual para todos)
+const LOCAL_MULT    = 1.10; // el local multiplica su lambda por este factor
+const LAMBDA_FLOOR  = 0.5;  // mínimo de goles esperados (evita lambdas irreales)
+const LAMBDA_CEIL   = 3.0;  // máximo de goles esperados
+
+// Construye el mapa de índices ataque/defensa normalizados para cada equipo.
+function buildAttackDefenseMap() {
+  const all = [
+    ...zonaA.map(t => ({ ...t })),
+    ...zonaB.map(t => ({ ...t })),
+  ];
+
+  // Promedio de goles anotados por partido en todo el torneo
+  // = suma de todos los GF / (equipos × partidos jugados)
+  const totalGF   = all.reduce((s, t) => s + t.gf, 0);
+  const avgGoals  = totalGF / (all.length * PARTIDOS_BASE);
+  // avgGoals ≈ promedio de goles que mete cualquier equipo del torneo por partido
+
+  const map = {};
+  all.forEach(t => {
+    const ataqueRaw  = t.gf / PARTIDOS_BASE;   // goles por partido anotados
+    const defensaRaw = t.gc / PARTIDOS_BASE;   // goles por partido recibidos
+
+    // Normalización respecto al promedio del torneo:
+    //   atkNorm > 1 → ataca por encima de la media
+    //   defNorm < 1 → concede por debajo de la media (defiende mejor)
+    map[t.name] = {
+      atk:      ataqueRaw  / avgGoals,
+      def:      defensaRaw / avgGoals,
+      avgGoals,          // guardamos para usarlo en simMatch
+    };
+  });
+  return map;
+}
+
+const adMap = buildAttackDefenseMap();
+
+// ── SIMULACIÓN DE PARTIDO — MODELO POISSON CON ATAQUE/DEFENSA ────────────────
+
+// poissonRandom se mantiene INTACTA (algoritmo de Knuth).
+// NUEVO — Genera un entero aleatorio según Poisson(lambda).
+function poissonRandom(lambda) {
+  const L = Math.exp(-lambda);
+  let k = 0, p = 1;
+  do { k++; p *= Math.random(); } while (p > L);
+  return k - 1;
+}
+
+// CAMBIO — calcLambda reemplaza a ratingToLambda.
+// Calcula cuántos goles espera anotar el equipo 'atacante' contra el 'defensor'.
+//   lambda = atk_atacante × def_defensor × promedio_goles
+// Si el atacante juega de local, multiplica su lambda por LOCAL_MULT.
+function calcLambda(atacante, defensor, esLocal) {
+  const a   = adMap[atacante];
+  const d   = adMap[defensor];
+  let lam   = a.atk * d.def * a.avgGoals;
+  if (esLocal) lam *= LOCAL_MULT;
+  // Clampear a rango razonable para evitar valores extremos con equipos muy débiles
+  return Math.min(LAMBDA_CEIL, Math.max(LAMBDA_FLOOR, lam));
+}
+
+// localHome=true : t1 juega de local
+// neutral=true   : final, sin ventaja de local
+function simMatch(t1, t2, localHome, neutral) {
+  // CAMBIO — lambdas calculadas con modelo ataque/defensa
+  const lambda1 = calcLambda(t1, t2, !neutral && localHome);
+  const lambda2 = calcLambda(t2, t1, false);  // t2 siempre visitante en este cruce
+
+  // Simular goles (función Poisson sin cambios)
+  const goles1 = poissonRandom(lambda1);
+  const goles2 = poissonRandom(lambda2);
+
+  // Más goles gana; empate → penales 50/50
+  if (goles1 > goles2) return t1;
+  if (goles2 > goles1) return t2;
+  return Math.random() < 0.5 ? t1 : t2;
+}
+
+// simTournamentFull devuelve { champion, finalist1, finalist2 }
+function simTournamentFull() {
+  const topA = zonaA.slice(0, 8).map(t => t.name);
+  const topB = zonaB.slice(0, 8).map(t => t.name);
+  const top4A = new Set(topA.slice(0, 4));
+  const top4B = new Set(topB.slice(0, 4));
+  const isTop4 = n => top4A.has(n) || top4B.has(n);
+
+  const r16 = [
+    simMatch(topA[0], topB[7], true, false),
+    simMatch(topA[1], topB[6], true, false),
+    simMatch(topA[2], topB[5], true, false),
+    simMatch(topA[3], topB[4], true, false),
+    simMatch(topB[0], topA[7], true, false),
+    simMatch(topB[1], topA[6], true, false),
+    simMatch(topB[2], topA[5], true, false),
+    simMatch(topB[3], topA[4], true, false),
+  ];
+  const qf = [
+    simMatch(r16[0], r16[7], isTop4(r16[0]), false),
+    simMatch(r16[1], r16[6], isTop4(r16[1]), false),
+    simMatch(r16[2], r16[5], isTop4(r16[2]), false),
+    simMatch(r16[3], r16[4], isTop4(r16[3]), false),
+  ];
+  const sf = [
+    simMatch(qf[0], qf[3], isTop4(qf[0]), false),
+    simMatch(qf[1], qf[2], isTop4(qf[1]), false),
+  ];
+  const champion = simMatch(sf[0], sf[1], false, true);
+  return { champion, finalist1: sf[0], finalist2: sf[1] };
+}
+
+// Alias para compatibilidad (no se usa internamente pero por si acaso)
+function simTournament() { return simTournamentFull().champion; }
+
+// ── MOTOR ASÍNCRONO ──────────────────────────────────────────────────────────
+let chartInstance = null;
+
+async function startSimulation() {
+  const N = parseInt(document.getElementById('simCount').value);
+  const btn = document.getElementById('btnSim');
+  btn.disabled = true;
+  document.getElementById('pbWrap').style.display = 'block';
+  document.getElementById('emptyResults').style.display = 'none';
+  document.getElementById('tableWrap').style.display = 'none';
+
+  const counts = {};       // veces que cada equipo fue campeón
+  const finCounts = {};    // veces que cada equipo llegó a la final
+  const allNames = [...zonaA, ...zonaB].map(t => t.name);
+  allNames.forEach(n => { counts[n] = 0; finCounts[n] = 0; });
+
+  let done = 0;
+  const CHUNK = 1000;
+
+  async function runChunk() {
+    const end = Math.min(done + CHUNK, N);
+    for (let i = done; i < end; i++) {
+      // simTournamentFull devuelve { champion, finalist1, finalist2 }
+      const r = simTournamentFull();
+      counts[r.champion] = (counts[r.champion] || 0) + 1;
+      finCounts[r.finalist1] = (finCounts[r.finalist1] || 0) + 1;
+      finCounts[r.finalist2] = (finCounts[r.finalist2] || 0) + 1;
+    }
+    done = end;
+    const pct = Math.round(done / N * 100);
+    document.getElementById('pb').style.width = pct + '%';
+    document.getElementById('pbPct').textContent = pct + '%';
+    document.getElementById('statusTxt').textContent = `Simulando… ${pct}%`;
+    if (done < N) { await new Promise(r => setTimeout(r, 0)); return runChunk(); }
+  }
+
+  await runChunk();
+
+  // Goles promedio por partido (λ promedio del torneo)
+  const classA = zonaA.slice(0, 8).map(t => t.name);
+  const classB = zonaB.slice(0, 8).map(t => t.name);
+  const classAll = [...classA, ...classB];
+  const avgLambda = classAll.reduce((s, n) => {
+    const a = adMap[n];
+    return s + a.atk * a.def * a.avgGoals;
+  }, 0) / classAll.length;
+  document.getElementById('mAvgGoals').textContent = (avgLambda * 2).toFixed(2);
+  document.getElementById('mAvgGoalsSub').textContent = 'por partido (ambos equipos)';
+
+  const results = [
+    ...classA.map(n => {
+      const t = zonaA.find(x => x.name === n);
+      return { ...t, zona:'A', wins: counts[n] || 0, prob: (counts[n] || 0) / N * 100,
+               finProb: (finCounts[n] || 0) / N * 100 };
+    }),
+    ...classB.map(n => {
+      const t = zonaB.find(x => x.name === n);
+      return { ...t, zona:'B', wins: counts[n] || 0, prob: (counts[n] || 0) / N * 100,
+               finProb: (finCounts[n] || 0) / N * 100 };
+    }),
+  ].sort((a, b) => b.prob - a.prob);
+
+  displayResults(results, N);
+  displayFinalistas(results, N);
+  btn.disabled = false;
+  document.getElementById('pbWrap').style.display = 'none';
+  document.getElementById('statusTxt').textContent = `${N.toLocaleString('es-AR')} simulaciones completadas`;
+}
+
+// ── PALETA DE COLORES (por zona y ranking) ───────────────────────────────────
+const ZONE_COLORS = {
+  A: ['#7c6dfa','#9585fb','#a594ff','#b9acff','#ccc5ff','#ddd8ff','#eceaff','#f5f4ff'],
+  B: ['#2dd4a0','#3ddcaa','#52e3b4','#6eeabe','#8ef0cb','#aef5d8','#cdfae6','#e5fdf2'],
+};
+
+function teamColor(t, rank) {
+  const palette = ZONE_COLORS[t.zona];
+  return palette[Math.min(rank, palette.length - 1)];
+}
+
+// ── RENDER TABLA ─────────────────────────────────────────────────────────────
+function displayResults(results, N) {
+  const maxP = results[0].prob;
+
+  document.getElementById('mFav').textContent = results[0].name;
+  document.getElementById('mProb').textContent = results[0].prob.toFixed(2) + '%';
+  document.getElementById('mSims').textContent = N.toLocaleString('es-AR');
+
+  const tbody = document.getElementById('resultsTbody');
+  tbody.innerHTML = '';
+
+  results.forEach((t, i) => {
+    const color = teamColor(t, i);
+    const barW = maxP > 0 ? (t.prob / maxP * 100).toFixed(1) : 0;
+    const rankClass = i === 0 ? 'rank-1' : i === 1 ? 'rank-2' : i === 2 ? 'rank-3' : '';
+    const tr = document.createElement('tr');
+    tr.className = 'anim-in';
+    tr.style.animationDelay = (i * 0.03) + 's';
+    tr.innerHTML = `
+      <td><span class="rank-num ${rankClass}">${i + 1}</span></td>
+      <td><span class="team-name-text">${t.name}</span></td>
+      <td><span class="zona-badge ${t.zona === 'A' ? 'za' : 'zb'}">Z${t.zona}</span></td>
+      <td class="pts-cell">${t.pts}</td>
+      <td class="pts-cell" style="color:${t.dg >= 0 ? 'var(--teal)' : 'var(--red)'}">${t.dg >= 0 ? '+' : ''}${t.dg}</td>
+      <td class="bar-col">
+        <div class="bar-track"><div class="bar-fill" style="width:${barW}%;background:${color}"></div></div>
+      </td>
+      <td class="prob-pct" style="color:${color}">${t.prob.toFixed(2)}%</td>
+    `;
+    tbody.appendChild(tr);
+  });
+
+  document.getElementById('tableWrap').style.display = 'block';
+  renderChart(results);
+}
+
+// ── RENDER CHART ─────────────────────────────────────────────────────────────
+function renderChart(results) {
+  document.getElementById('emptyChart').style.display = 'none';
+  const wrap = document.getElementById('chartWrap');
+  wrap.style.display = 'block';
+
+  const h = Math.max(400, results.length * 38 + 80);
+  document.getElementById('chartContainer').style.height = h + 'px';
+
+  if (chartInstance) { chartInstance.destroy(); chartInstance = null; }
+
+  const colors = results.map((t, i) => teamColor(t, i));
+
+  // Leyenda custom
+  const leg = document.getElementById('chartLegend');
+  leg.innerHTML = `
+    <div class="legend-item"><span class="legend-dot" style="background:#7c6dfa"></span>Zona A</div>
+    <div class="legend-item"><span class="legend-dot" style="background:#2dd4a0"></span>Zona B</div>
+  `;
+
+  chartInstance = new Chart(document.getElementById('myChart'), {
+    type: 'bar',
+    data: {
+      labels: results.map(t => t.name),
+      datasets: [{
+        data: results.map(t => parseFloat(t.prob.toFixed(2))),
+        backgroundColor: colors,
+        borderRadius: 5,
+        barThickness: 22,
+      }]
+    },
+    options: {
+      indexAxis: 'y',
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: ctx => ` ${ctx.parsed.x.toFixed(2)}% de probabilidad`,
+          },
+          backgroundColor: '#1f1f28',
+          titleColor: '#f0eff6',
+          bodyColor: '#9997b0',
+          borderColor: 'rgba(255,255,255,0.1)',
+          borderWidth: 1,
+        }
+      },
+      scales: {
+        x: {
+          grid: { color: 'rgba(255,255,255,0.05)' },
+          ticks: { callback: v => v + '%', color: '#55536a', font: { size: 11, family: "'DM Mono', monospace" } },
+          border: { color: 'rgba(255,255,255,0.07)' },
+        },
+        y: {
+          grid: { display: false },
+          ticks: { color: '#9997b0', font: { size: 12, family: "'DM Sans', sans-serif" } },
+          border: { color: 'rgba(255,255,255,0.07)' },
+        }
+      }
+    }
+  });
+}
+
+// ── TABS ─────────────────────────────────────────────────────────────────────
+function switchTab(name, el) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  el.classList.add('active');
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.getElementById('panel-' + name).classList.add('active');
+}
+
+// ── RENDER ZONAS ─────────────────────────────────────────────────────────────
+function renderZones() {
+  function fill(teams, tbodyId) {
+    const tb = document.getElementById(tbodyId);
+    tb.innerHTML = '';
+    teams.forEach((t, i) => {
+      const classified = i < 8;
+      const tr = document.createElement('tr');
+      if (classified) tr.className = 'zone-row-classified';
+      tr.innerHTML = `
+        <td class="zone-pos ${classified ? 'z-pos' : ''}">${i + 1}</td>
+        <td class="zone-name">${t.name}${classified ? '<span class="check-mark">✓</span>' : ''}</td>
+        <td class="zone-pts">${t.pts}</td>
+        <td class="zone-dg" style="color:${t.dg >= 0 ? 'var(--teal)' : 'var(--red)'}">${t.dg >= 0 ? '+' : ''}${t.dg}</td>
+      `;
+      tb.appendChild(tr);
+    });
+  }
+  fill(zonaA, 'zoneATbody');
+  fill(zonaB, 'zoneBTbody');
+}
+
+// ── FINALISTAS ────────────────────────────────────────────────────────────────
+function displayFinalistas(results, N) {
+  document.getElementById('emptyFinalistas').style.display = 'none';
+  document.getElementById('finalistasContent').style.display = 'block';
+
+  const sorted = [...results].sort((a, b) => b.finProb - a.finProb);
+  const maxFin = sorted[0].finProb;
+
+  const list = document.getElementById('finalistList');
+  list.innerHTML = '';
+  sorted.forEach((t, i) => {
+    const color = teamColor(t, i);
+    const barW = maxFin > 0 ? (t.finProb / maxFin * 100).toFixed(1) : 0;
+    const div = document.createElement('div');
+    div.className = 'finalist-row anim-in';
+    div.style.animationDelay = (i * 0.025) + 's';
+    div.innerHTML = `
+      <span class="finalist-rank">${i + 1}</span>
+      <span class="finalist-name">${t.name}</span>
+      <span class="zona-badge ${t.zona === 'A' ? 'za' : 'zb'}" style="font-size:9px">Z${t.zona}</span>
+      <div class="finalist-bar-wrap">
+        <div class="finalist-bar"><div class="finalist-bar-fill" style="width:${barW}%;background:${color}"></div></div>
+      </div>
+      <span class="finalist-pct">${t.finProb.toFixed(1)}%</span>
+    `;
+    list.appendChild(div);
+  });
+
+  // Goles promedio por equipo
+  const avgList = document.getElementById('avgGoalsList');
+  avgList.innerHTML = '';
+  const classAll = [...zonaA.slice(0,8), ...zonaB.slice(0,8)];
+  classAll.forEach(t => {
+    const a = adMap[t.name];
+    const lamAtk = (a.atk * 1.0 * a.avgGoals).toFixed(2);  // vs defensa media
+    const div = document.createElement('div');
+    div.className = 'avg-goal-card';
+    div.innerHTML = `
+      <div class="avg-goal-name">${t.name}</div>
+      <div class="avg-goal-val">${lamAtk}</div>
+      <div class="avg-goal-sub">goles esp. vs defensa media</div>
+    `;
+    avgList.appendChild(div);
+  });
+}
+
+// ── DUELO 1v1 ─────────────────────────────────────────────────────────────────
+function populateDueloSelects() {
+  const all = [...zonaA, ...zonaB];
+  const s1 = document.getElementById('dueloTeam1');
+  const s2 = document.getElementById('dueloTeam2');
+  all.forEach((t, i) => {
+    const o1 = new Option(t.name, t.name);
+    const o2 = new Option(t.name, t.name);
+    s1.add(o1); s2.add(o2);
+  });
+  s2.selectedIndex = 1;  // default: equipos distintos
+}
+
+function simDuelo() {
+  const t1 = document.getElementById('dueloTeam1').value;
+  const t2 = document.getElementById('dueloTeam2').value;
+  const localSel = parseInt(document.getElementById('dueloLocal').value);
+  const neutral = localSel === 0;
+  const localHome = localSel === 1;  // true → t1 es local
+
+  const N = 5000;
+  let w1 = 0, w2 = 0, draws = 0;
+
+  // Simular N veces para obtener probabilidades
+  for (let i = 0; i < N; i++) {
+    const lam1 = calcLambda(t1, t2, !neutral && localHome);
+    const lam2 = calcLambda(t2, t1, !neutral && !localHome);
+    const g1 = poissonRandom(lam1);
+    const g2 = poissonRandom(lam2);
+    if (g1 > g2) w1++;
+    else if (g2 > g1) w2++;
+    else draws++;
+  }
+
+  // Partido de muestra (resultado único para mostrar marcador)
+  const lam1Sample = calcLambda(t1, t2, !neutral && localHome);
+  const lam2Sample = calcLambda(t2, t1, !neutral && !localHome);
+  const sg1 = poissonRandom(lam1Sample);
+  const sg2 = poissonRandom(lam2Sample);
+  const isPen = sg1 === sg2;
+  let winner = null;
+  if (isPen) winner = Math.random() < 0.5 ? t1 : t2;
+  else winner = sg1 > sg2 ? t1 : t2;
+
+  const pW1 = (w1 / N * 100).toFixed(1);
+  const pDr = (draws / N * 100).toFixed(1);
+  const pW2 = (w2 / N * 100).toFixed(1);
+
+  const zonaOfTeam = name => zonaA.find(x => x.name === name) ? 'A' : 'B';
+
+  // Mostrar resultado
+  const box = document.getElementById('dueloResult');
+  box.style.display = 'block';
+  box.style.animation = 'none';
+  requestAnimationFrame(() => { box.style.animation = 'fadeSlideUp 0.3s ease both'; });
+
+  document.getElementById('dTeam1Name').textContent = t1;
+  document.getElementById('dTeam1Name').className = 'duelo-team-name' + (winner === t1 ? ' winner' : '');
+  document.getElementById('dTeam1Badge').innerHTML = `<span class="zona-badge ${zonaOfTeam(t1)==='A'?'za':'zb'}" style="font-size:9px">Z${zonaOfTeam(t1)}</span>`;
+
+  document.getElementById('dTeam2Name').textContent = t2;
+  document.getElementById('dTeam2Name').className = 'duelo-team-name' + (winner === t2 ? ' winner' : '');
+  document.getElementById('dTeam2Badge').innerHTML = `<span class="zona-badge ${zonaOfTeam(t2)==='A'?'za':'zb'}" style="font-size:9px">Z${zonaOfTeam(t2)}</span>`;
+
+  const g1El = document.getElementById('dGoal1');
+  const g2El = document.getElementById('dGoal2');
+  g1El.textContent = sg1;
+  g2El.textContent = sg2;
+  g1El.className = 'duelo-goal' + (winner === t1 ? ' winner' : '');
+  g2El.className = 'duelo-goal' + (winner === t2 ? ' winner' : '');
+  g1El.style.animation = 'none'; requestAnimationFrame(() => { g1El.style.animation = 'countUp 0.4s cubic-bezier(0.34,1.56,0.64,1) both'; });
+  g2El.style.animation = 'none'; requestAnimationFrame(() => { g2El.style.animation = 'countUp 0.4s cubic-bezier(0.34,1.56,0.64,1) both 0.08s'; });
+
+  document.getElementById('dPenTag').style.display = isPen ? 'block' : 'none';
+
+  document.getElementById('dLabel1').textContent = t1;
+  document.getElementById('dLabel2').textContent = t2;
+  document.getElementById('dProb1').textContent = pW1 + '%';
+  document.getElementById('dProbDraw').textContent = pDr + '%';
+  document.getElementById('dProb2').textContent = pW2 + '%';
+
+  const maxP = Math.max(w1, draws, w2);
+  document.getElementById('dBar1').style.width = (w1 / maxP * 100) + '%';
+  document.getElementById('dBarDraw').style.width = (draws / maxP * 100) + '%';
+  document.getElementById('dBar2').style.width = (w2 / maxP * 100) + '%';
+
+  document.getElementById('dLambda1').textContent = lam1Sample.toFixed(2);
+  document.getElementById('dLambda2').textContent = lam2Sample.toFixed(2);
+  document.getElementById('dSimCount').textContent = N.toLocaleString('es-AR');
+}
+
+renderZones();
+populateDueloSelects();
+</script>
+</body>
+</html>
